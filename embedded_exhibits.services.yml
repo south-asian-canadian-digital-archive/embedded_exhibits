@@ -1,0 +1,42 @@
+services:
+  logger.channel.embedded_exhibits:
+    parent: logger.channel_base
+    arguments: ['embedded_exhibits']
+
+  embedded_exhibits.secrets:
+    class: Drupal\embedded_exhibits\Secrets
+    arguments: ['@state']
+
+  embedded_exhibits.github:
+    class: Drupal\embedded_exhibits\GitHubClient
+    arguments: ['@http_client', '@embedded_exhibits.secrets']
+
+  embedded_exhibits.releases:
+    class: Drupal\embedded_exhibits\ReleaseStore
+    arguments: ['@state', '@cache_tags.invalidator', '@file_url_generator']
+
+  embedded_exhibits.usage:
+    class: Drupal\embedded_exhibits\ExhibitUsage
+    arguments: ['@entity_field.manager', '@entity_type.manager', '@path_alias.manager', '@cache.default']
+
+  embedded_exhibits.deployer:
+    class: Drupal\embedded_exhibits\Deployer
+    arguments: ['@embedded_exhibits.github', '@embedded_exhibits.releases', '@file_system', '@file_url_generator', '@config.factory', '@logger.channel.embedded_exhibits']
+
+  embedded_exhibits.provisioner:
+    class: Drupal\embedded_exhibits\Provisioner
+    arguments: ['@embedded_exhibits.github', '@embedded_exhibits.secrets', '@embedded_exhibits.releases', '@config.factory', '@logger.channel.embedded_exhibits']
+
+  embedded_exhibits.queue_runner:
+    class: Drupal\embedded_exhibits\EventSubscriber\QueueRunner
+    arguments: ['@queue', '@plugin.manager.queue_worker', '@logger.channel.embedded_exhibits', '@lock']
+    tags:
+      - { name: event_subscriber }
+
+  embedded_exhibits.path_processor:
+    class: Drupal\embedded_exhibits\PathProcessor\ExhibitPathProcessor
+    arguments: ['@embedded_exhibits.usage', '@path_alias.manager']
+    tags:
+      # After path_alias (100): a node's own alias is already resolved by then.
+      - { name: path_processor_inbound, priority: 90 }
+      - { name: path_processor_outbound, priority: 290 }

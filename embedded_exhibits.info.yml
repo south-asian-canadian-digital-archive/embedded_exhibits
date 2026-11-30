@@ -1,0 +1,9 @@
+name: Embedded Exhibits
+type: module
+description: 'Shows exhibits built in GitHub repositories inside site pages, rendered on the server into declarative shadow DOM, and republishes them when GitHub reports a new build.'
+package: Web services
+core_version_requirement: ^10.3 || ^11
+configure: embedded_exhibits.settings
+dependencies:
+  - drupal:field
+  - drupal:path_alias

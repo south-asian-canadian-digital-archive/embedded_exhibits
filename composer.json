@@ -1,0 +1,10 @@
+{
+  "name": "drupal/embedded_exhibits",
+  "type": "drupal-module",
+  "description": "Shows exhibits built in GitHub repositories inside site pages, server-rendered into declarative shadow DOM, redeployed by GitHub webhook.",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://github.com/south-asian-canadian-digital-archive/embedded_exhibits",
+  "require": {
+    "drupal/core": "^10.3 || ^11"
+  }
+}

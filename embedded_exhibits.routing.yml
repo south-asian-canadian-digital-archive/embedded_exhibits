@@ -1,0 +1,33 @@
+embedded_exhibits.settings:
+  path: '/admin/config/services/embedded-exhibits'
+  defaults:
+    _form: '\Drupal\embedded_exhibits\Form\SettingsForm'
+    _title: 'Embedded exhibits'
+  requirements:
+    _permission: 'administer embedded exhibits'
+
+# GitHub calls this. The HMAC signature is the access check.
+embedded_exhibits.webhook:
+  path: '/embedded-exhibits/github'
+  defaults:
+    _controller: '\Drupal\embedded_exhibits\Controller\WebhookController::receive'
+  methods: [POST]
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+# Pages after the first one. The path processor maps <node alias>/<page> here.
+embedded_exhibits.page:
+  path: '/node/{node}/exhibit/{page}'
+  defaults:
+    _controller: '\Drupal\embedded_exhibits\Controller\ExhibitPageController::view'
+    _title_callback: '\Drupal\embedded_exhibits\Controller\ExhibitPageController::title'
+  requirements:
+    _entity_access: 'node.view'
+    node: \d+
+    page: '[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*'
+  options:
+    parameters:
+      node:
+        type: entity:node

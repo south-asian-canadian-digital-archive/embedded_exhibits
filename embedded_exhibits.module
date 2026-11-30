@@ -1,0 +1,80 @@
+<?php
+
+/**
+ * @file
+ * Hooks for Embedded Exhibits.
+ */
+
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\embedded_exhibits\EventSubscriber\QueueRunner;
+use Drupal\embedded_exhibits\Repository;
+
+/**
+ * Implements hook_help().
+ */
+function embedded_exhibits_help(string $route_name): ?string {
+  if ($route_name === 'help.page.embedded_exhibits') {
+    return '<p>' . t('Add an <em>Embedded exhibit</em> field to a content type and enter a GitHub repository. The site sets up a webhook on the repository, downloads each new commit of its build branch, and shows the exhibit in the page, rendered on the server inside a declarative shadow root.') . '</p>';
+  }
+  return NULL;
+}
+
+/**
+ * Implements hook_entity_insert().
+ */
+function embedded_exhibits_entity_insert(EntityInterface $entity): void {
+  _embedded_exhibits_queue_changes($entity);
+}
+
+/**
+ * Implements hook_entity_update().
+ */
+function embedded_exhibits_entity_update(EntityInterface $entity): void {
+  _embedded_exhibits_queue_changes($entity);
+}
+
+/**
+ * Sets up and deploys every repository an entity newly points at.
+ */
+function _embedded_exhibits_queue_changes(EntityInterface $entity): void {
+  if (!$entity instanceof FieldableEntityInterface) {
+    return;
+  }
+  $original = $entity->original ?? NULL;
+  $queue = NULL;
+  foreach ($entity->getFieldDefinitions() as $name => $definition) {
+    if ($definition->getType() !== 'embedded_exhibit') {
+      continue;
+    }
+    $before = [];
+    if ($original instanceof FieldableEntityInterface) {
+      foreach ($original->get($name) as $item) {
+        $before[Repository::key((string) $item->repository, (string) $item->branch)] = TRUE;
+      }
+    }
+    foreach ($entity->get($name) as $item) {
+      $repository = (string) $item->repository;
+      $branch = (string) $item->branch;
+      if ($repository === '' || isset($before[Repository::key($repository, $branch)])) {
+        continue;
+      }
+      $queue ??= \Drupal::queue('embedded_exhibits');
+      $queue->createItem(['op' => 'provision', 'repository' => $repository, 'branch' => $branch]);
+      $queue->createItem(['op' => 'deploy', 'repository' => $repository, 'branch' => $branch, 'sha' => NULL]);
+    }
+  }
+  if ($queue) {
+    \Drupal::service('embedded_exhibits.usage')->resetCache();
+    QueueRunner::requestRun();
+  }
+}
+
+/**
+ * Implements hook_entity_delete().
+ */
+function embedded_exhibits_entity_delete(EntityInterface $entity): void {
+  if ($entity instanceof FieldableEntityInterface) {
+    \Drupal::service('embedded_exhibits.usage')->resetCache();
+  }
+}

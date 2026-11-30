@@ -1,0 +1,5 @@
+embedded_exhibits.settings:
+  title: 'Embedded exhibits'
+  description: 'GitHub accounts, token and the status of each exhibit.'
+  route_name: embedded_exhibits.settings
+  parent: system.admin_config_services

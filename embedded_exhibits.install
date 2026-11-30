@@ -1,0 +1,29 @@
+<?php
+
+/**
+ * @file
+ * Install hooks for Embedded Exhibits.
+ */
+
+use Drupal\Component\Utility\Crypt;
+
+/**
+ * Implements hook_install().
+ */
+function embedded_exhibits_install(): void {
+  // The secret GitHub signs webhook deliveries with. Kept in state, not
+  // config, so it never lands in a config export.
+  \Drupal::state()->set('embedded_exhibits.webhook_secret', Crypt::randomBytesBase64(32));
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function embedded_exhibits_uninstall(): void {
+  \Drupal::state()->deleteMultiple([
+    'embedded_exhibits.webhook_secret',
+    'embedded_exhibits.github_token',
+    'embedded_exhibits.releases',
+    'embedded_exhibits.status',
+  ]);
+}

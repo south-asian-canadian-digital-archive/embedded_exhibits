@@ -1,0 +1,4 @@
+administer embedded exhibits:
+  title: 'Administer embedded exhibits'
+  description: 'Set the GitHub token, the allowed GitHub accounts, and redeploy exhibits.'
+  restrict access: true

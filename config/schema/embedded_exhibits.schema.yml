@@ -1,0 +1,53 @@
+embedded_exhibits.settings:
+  type: config_object
+  label: 'Embedded exhibits settings'
+  mapping:
+    allowed_owners:
+      type: sequence
+      label: 'GitHub accounts and organisations whose repositories may be used'
+      sequence:
+        type: string
+        label: 'Account'
+    webhook_base_url:
+      type: string
+      label: 'Public base URL for the webhook'
+    protect_branches:
+      type: boolean
+      label: 'Add a ruleset that blocks force pushes and deletion'
+    max_size_mb:
+      type: integer
+      label: 'Largest build to accept, unpacked, in MB'
+    keep_releases:
+      type: integer
+      label: 'Releases to keep on disk per exhibit'
+
+field.value.embedded_exhibit:
+  type: mapping
+  label: 'Default value'
+  mapping:
+    repository:
+      type: string
+      label: 'Repository'
+    branch:
+      type: string
+      label: 'Branch'
+
+field.storage_settings.embedded_exhibit:
+  type: mapping
+  label: 'Embedded exhibit storage settings'
+
+field.field_settings.embedded_exhibit:
+  type: mapping
+  label: 'Embedded exhibit field settings'
+
+field.widget.settings.embedded_exhibit_default:
+  type: mapping
+  label: 'Embedded exhibit widget settings'
+
+field.formatter.settings.embedded_exhibit_default:
+  type: mapping
+  label: 'Embedded exhibit formatter settings'
+  mapping:
+    description_meta:
+      type: boolean
+      label: 'Add the page description as a meta tag'

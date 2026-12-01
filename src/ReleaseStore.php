@@ -38,6 +38,32 @@ class ReleaseStore {
   }
 
   /**
+   * Every repository and branch with a release, live or not.
+   *
+   * @return array<string, array{repository: string, branch: string}>
+   */
+  public function known(): array {
+    $known = [];
+    foreach ($this->state->get(self::RELEASES, []) as $key => $release) {
+      $known[$key] = ['repository' => $release['repository'], 'branch' => $release['branch']];
+    }
+    return $known;
+  }
+
+  /**
+   * Forgets an exhibit's live release and status.
+   */
+  public function forget(string $repository, string $branch): void {
+    $key = Repository::key($repository, $branch);
+    foreach ([self::RELEASES, self::STATUS] as $name) {
+      $all = $this->state->get($name, []);
+      unset($all[$key]);
+      $this->state->set($name, $all);
+    }
+    $this->invalidator->invalidateTags([self::cacheTag($repository, $branch)]);
+  }
+
+  /**
    * Records the outcome of the last deploy or setup for the admin page.
    */
   public function setStatus(string $repository, string $branch, string $what, bool $ok, string $message): void {

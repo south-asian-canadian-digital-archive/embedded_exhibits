@@ -135,6 +135,89 @@ class Deployer {
   }
 
   /**
+   * The releases kept on disk for an exhibit, newest first.
+   *
+   * @return array<int, array{sha: string, time: int, live: bool}>
+   */
+  public function kept(string $repository, string $branch): array {
+    $base = $this->fileSystem->realpath(self::ROOT . '/' . Repository::key($repository, $branch));
+    $live = $this->releases->current($repository, $branch)['sha'] ?? NULL;
+    $kept = [];
+    foreach ($base ? (glob($base . '/*', GLOB_ONLYDIR) ?: []) : [] as $dir) {
+      $sha = basename($dir);
+      if (preg_match('/^[a-z0-9-]{1,64}$/', $sha) && is_file($dir . '/' . BuildValidator::MANIFEST)) {
+        $kept[] = ['sha' => $sha, 'time' => (int) filemtime($dir), 'live' => $sha === $live];
+      }
+    }
+    usort($kept, fn($a, $b) => $b['time'] <=> $a['time']);
+    return $kept;
+  }
+
+  /**
+   * Makes a release that is kept on disk the live one.
+   *
+   * Nothing is downloaded. The next push to the build branch publishes its
+   * head again.
+   */
+  public function activate(string $repository, string $branch, string $sha): void {
+    if (!preg_match('/^[a-z0-9-]{1,64}$/', $sha)) {
+      throw new DeployException('Invalid commit id.');
+    }
+    $release_uri = self::ROOT . '/' . Repository::key($repository, $branch) . '/' . $sha;
+    $dir = $this->fileSystem->realpath($release_uri);
+    if (!$dir || !is_dir($dir)) {
+      throw new DeployException("Release $sha of $repository@$branch is not kept on disk.");
+    }
+    [$files, $errors] = BuildValidator::scan($dir);
+    $manifest = json_decode((string) @file_get_contents($dir . '/' . BuildValidator::MANIFEST), TRUE);
+    $errors = array_merge($errors, BuildValidator::validateManifest($manifest, $files));
+    if ($errors) {
+      throw new DeployException('The kept release is not valid: ' . implode('; ', array_slice($errors, 0, 10)));
+    }
+    $this->releases->setCurrent($repository, $branch, [
+      'repository' => $repository,
+      'branch' => $branch,
+      'sha' => $sha,
+      'uri' => $release_uri,
+      'manifest' => $manifest,
+      'deployed' => time(),
+    ]);
+    $this->logger->notice('Switched @repo@@branch to the kept release @sha.', ['@repo' => $repository, '@branch' => $branch, '@sha' => substr($sha, 0, 12)]);
+  }
+
+  /**
+   * Goes back to the kept release before the live one, or to a given one.
+   *
+   * @return string
+   *   The commit that is now live.
+   */
+  public function rollback(string $repository, string $branch, ?string $sha = NULL): string {
+    if ($sha === NULL) {
+      $kept = $this->kept($repository, $branch);
+      $live = array_search(TRUE, array_column($kept, 'live'), TRUE);
+      $previous = $live === FALSE ? NULL : ($kept[$live + 1] ?? NULL);
+      if (!$previous) {
+        throw new DeployException("No older release of $repository@$branch is kept on disk.");
+      }
+      $sha = $previous['sha'];
+    }
+    $this->activate($repository, $branch, $sha);
+    return $sha;
+  }
+
+  /**
+   * Deletes every kept release of an exhibit and forgets it.
+   */
+  public function purge(string $repository, string $branch): void {
+    $base_uri = self::ROOT . '/' . Repository::key($repository, $branch);
+    if ($this->fileSystem->realpath($base_uri)) {
+      $this->fileSystem->deleteRecursive($base_uri);
+    }
+    $this->releases->forget($repository, $branch);
+    $this->logger->notice('Deleted the releases of @repo@@branch.', ['@repo' => $repository, '@branch' => $branch]);
+  }
+
+  /**
    * Unpacks a GitHub tarball and returns the directory holding the build.
    */
   protected function unpack(string $tarball, string $staging, int $max_bytes): string {

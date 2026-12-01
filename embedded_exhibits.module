@@ -35,7 +35,8 @@ function embedded_exhibits_entity_update(EntityInterface $entity): void {
 }
 
 /**
- * Sets up and deploys every repository an entity newly points at.
+ * Sets up and deploys every repository an entity newly points at, and
+ * unlinks every one it no longer points at.
  */
 function _embedded_exhibits_queue_changes(EntityInterface $entity): void {
   if (!$entity instanceof FieldableEntityInterface) {
@@ -50,18 +51,26 @@ function _embedded_exhibits_queue_changes(EntityInterface $entity): void {
     $before = [];
     if ($original instanceof FieldableEntityInterface) {
       foreach ($original->get($name) as $item) {
-        $before[Repository::key((string) $item->repository, (string) $item->branch)] = TRUE;
+        $before[Repository::key((string) $item->repository, (string) $item->branch)] = [(string) $item->repository, (string) $item->branch];
       }
     }
+    $after = [];
     foreach ($entity->get($name) as $item) {
       $repository = (string) $item->repository;
       $branch = (string) $item->branch;
+      $after[Repository::key($repository, $branch)] = TRUE;
       if ($repository === '' || isset($before[Repository::key($repository, $branch)])) {
         continue;
       }
       $queue ??= \Drupal::queue('embedded_exhibits');
       $queue->createItem(['op' => 'provision', 'repository' => $repository, 'branch' => $branch]);
       $queue->createItem(['op' => 'deploy', 'repository' => $repository, 'branch' => $branch, 'sha' => NULL]);
+    }
+    foreach (array_diff_key($before, $after) as [$repository, $branch]) {
+      if ($repository !== '') {
+        $queue ??= \Drupal::queue('embedded_exhibits');
+        $queue->createItem(['op' => 'unlink', 'repository' => $repository, 'branch' => $branch]);
+      }
     }
   }
   if ($queue) {
@@ -74,7 +83,23 @@ function _embedded_exhibits_queue_changes(EntityInterface $entity): void {
  * Implements hook_entity_delete().
  */
 function embedded_exhibits_entity_delete(EntityInterface $entity): void {
-  if ($entity instanceof FieldableEntityInterface) {
-    \Drupal::service('embedded_exhibits.usage')->resetCache();
+  if (!$entity instanceof FieldableEntityInterface) {
+    return;
+  }
+  $queue = NULL;
+  foreach ($entity->getFieldDefinitions() as $name => $definition) {
+    if ($definition->getType() !== 'embedded_exhibit') {
+      continue;
+    }
+    foreach ($entity->get($name) as $item) {
+      if ((string) $item->repository !== '') {
+        $queue ??= \Drupal::queue('embedded_exhibits');
+        $queue->createItem(['op' => 'unlink', 'repository' => (string) $item->repository, 'branch' => (string) $item->branch]);
+      }
+    }
+  }
+  \Drupal::service('embedded_exhibits.usage')->resetCache();
+  if ($queue) {
+    QueueRunner::requestRun();
   }
 }

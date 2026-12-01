@@ -57,7 +57,7 @@ final class EmbeddedExhibitsCommands extends DrushCommands {
   }
 
   /**
-   * Create or update the webhook and branch ruleset on GitHub.
+   * Create or update the webhook on GitHub.
    */
   #[CLI\Command(name: 'embedded-exhibits:provision', aliases: ['exp'])]
   #[CLI\Argument(name: 'repository', description: 'owner/name or GitHub URL.')]
@@ -67,6 +67,51 @@ final class EmbeddedExhibitsCommands extends DrushCommands {
     $done = $this->provisioner->provision($repository, $options['branch']);
     $this->releases->setStatus($repository, $options['branch'], 'provision', TRUE, implode(', ', $done));
     $this->logger()->success(dt('@repo: @done.', ['@repo' => $repository, '@done' => implode(', ', $done)]));
+  }
+
+  /**
+   * List the releases of an exhibit that are kept on disk.
+   */
+  #[CLI\Command(name: 'embedded-exhibits:releases', aliases: ['exr'])]
+  #[CLI\Argument(name: 'repository', description: 'owner/name or GitHub URL.')]
+  #[CLI\Option(name: 'branch', description: 'Build branch.')]
+  #[CLI\FieldLabels(labels: ['sha' => 'Commit', 'kept' => 'Kept since', 'live' => 'Live'])]
+  public function releasesList(string $repository, array $options = ['branch' => Repository::DEFAULT_BRANCH, 'format' => 'table']): RowsOfFields {
+    $rows = [];
+    foreach ($this->deployer->kept($this->repository($repository), $options['branch']) as $release) {
+      $rows[] = ['sha' => $release['sha'], 'kept' => date('Y-m-d H:i', $release['time']), 'live' => $release['live'] ? 'yes' : ''];
+    }
+    return new RowsOfFields($rows);
+  }
+
+  /**
+   * Show an older release that is kept on disk.
+   */
+  #[CLI\Command(name: 'embedded-exhibits:rollback', aliases: ['exrb'])]
+  #[CLI\Argument(name: 'repository', description: 'owner/name or GitHub URL.')]
+  #[CLI\Option(name: 'branch', description: 'Build branch.')]
+  #[CLI\Option(name: 'to', description: 'The commit to show; default: the release before the live one.')]
+  #[CLI\Usage(name: 'drush exrb my-org/my-exhibit', description: 'Go back one release.')]
+  public function rollback(string $repository, array $options = ['branch' => Repository::DEFAULT_BRANCH, 'to' => NULL]): void {
+    $repository = $this->repository($repository);
+    $sha = $this->deployer->rollback($repository, $options['branch'], $options['to'] ?: NULL);
+    $this->releases->setStatus($repository, $options['branch'], 'deploy', TRUE, 'switched to kept release ' . substr($sha, 0, 12));
+    $this->logger()->success(dt('@repo@@branch now shows @sha. The next push to the build branch publishes the newest build again.', ['@repo' => $repository, '@branch' => $options['branch'], '@sha' => $sha]));
+  }
+
+  /**
+   * Delete the kept releases of an exhibit no content uses any more.
+   */
+  #[CLI\Command(name: 'embedded-exhibits:purge')]
+  #[CLI\Argument(name: 'repository', description: 'owner/name or GitHub URL.')]
+  #[CLI\Option(name: 'branch', description: 'Build branch.')]
+  public function purge(string $repository, array $options = ['branch' => Repository::DEFAULT_BRANCH]): void {
+    $repository = $this->repository($repository);
+    if ($this->usage->isUsed($repository, $options['branch'])) {
+      throw new \RuntimeException("$repository@{$options['branch']} is still shown on the site. Remove it from the content first.");
+    }
+    $this->deployer->purge($repository, $options['branch']);
+    $this->logger()->success(dt('Deleted the releases of @repo@@branch.', ['@repo' => $repository, '@branch' => $options['branch']]));
   }
 
   /**
@@ -93,6 +138,17 @@ final class EmbeddedExhibitsCommands extends DrushCommands {
         'live' => $release ? substr($release['sha'], 0, 12) : '-',
         'deploy' => isset($status['deploy']) ? ($status['deploy']['ok'] ? 'ok: ' : 'FAILED: ') . $status['deploy']['message'] : '',
         'provision' => isset($status['provision']) ? ($status['provision']['ok'] ? 'ok: ' : 'FAILED: ') . $status['provision']['message'] : '',
+      ];
+    }
+    foreach (array_diff_key($this->releases->known(), $this->usage->tracked()) as $item) {
+      $release = $this->releases->current($item['repository'], $item['branch']);
+      $status = $this->releases->status($item['repository'], $item['branch']);
+      $rows[] = [
+        'repository' => $item['repository'] . '@' . $item['branch'],
+        'shown_on' => '(unlinked)',
+        'live' => $release ? substr($release['sha'], 0, 12) : '-',
+        'deploy' => '',
+        'provision' => isset($status['unlink']) ? ($status['unlink']['ok'] ? 'ok: ' : 'FAILED: ') . $status['unlink']['message'] : '',
       ];
     }
     return new RowsOfFields($rows);

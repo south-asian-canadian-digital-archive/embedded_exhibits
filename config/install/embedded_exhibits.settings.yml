@@ -1,5 +1,4 @@
 allowed_owners: []
 webhook_base_url: ''
-protect_branches: true
 max_size_mb: 500
 keep_releases: 3

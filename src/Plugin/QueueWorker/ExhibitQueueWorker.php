@@ -7,6 +7,7 @@ use Drupal\Core\Queue\Attribute\QueueWorker;
 use Drupal\Core\Queue\QueueWorkerBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\embedded_exhibits\Deployer;
+use Drupal\embedded_exhibits\ExhibitUsage;
 use Drupal\embedded_exhibits\Provisioner;
 use Drupal\embedded_exhibits\ReleaseStore;
 use Psr\Log\LoggerInterface;
@@ -33,6 +34,7 @@ class ExhibitQueueWorker extends QueueWorkerBase implements ContainerFactoryPlug
     protected Provisioner $provisioner,
     protected ReleaseStore $releases,
     protected LoggerInterface $logger,
+    protected ExhibitUsage $usage,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -46,6 +48,7 @@ class ExhibitQueueWorker extends QueueWorkerBase implements ContainerFactoryPlug
       $container->get('embedded_exhibits.provisioner'),
       $container->get('embedded_exhibits.releases'),
       $container->get('logger.channel.embedded_exhibits'),
+      $container->get('embedded_exhibits.usage'),
     );
   }
 
@@ -56,6 +59,17 @@ class ExhibitQueueWorker extends QueueWorkerBase implements ContainerFactoryPlug
     try {
       if ($op === 'provision') {
         $message = implode(', ', $this->provisioner->provision($repository, $branch));
+      }
+      elseif ($op === 'unlink') {
+        // Content may point at it again by the time this runs.
+        if ($this->usage->isUsed($repository, $branch)) {
+          return;
+        }
+        // The releases stay on disk so the exhibit can be linked again or
+        // rolled back; "Delete releases" on the settings page removes them.
+        $message = $this->usage->isRepositoryUsed($repository)
+          ? 'unlinked; webhook kept for the other branch in use'
+          : 'unlinked; ' . implode(', ', $this->provisioner->unprovision($repository));
       }
       else {
         // Always the head of the branch, so out-of-order pushes cannot roll

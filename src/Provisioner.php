@@ -7,11 +7,9 @@ use Drupal\Core\Url;
 use Psr\Log\LoggerInterface;
 
 /**
- * Sets up a repository on GitHub: the push webhook and a branch ruleset.
+ * Sets up a repository on GitHub: the push webhook.
  */
 class Provisioner {
-
-  const RULESET_NAME = 'Exhibit build (embedded_exhibits)';
 
   public function __construct(
     protected GitHubClient $github,
@@ -22,7 +20,7 @@ class Provisioner {
   ) {}
 
   /**
-   * Creates or updates the webhook and the ruleset.
+   * Creates or updates the webhook.
    *
    * @return string[]
    *   What was done.
@@ -59,33 +57,30 @@ class Provisioner {
       $done[] = 'webhook created';
     }
 
-    if ($config->get('protect_branches')) {
-      $ruleset = [
-        'name' => self::RULESET_NAME,
-        'target' => 'branch',
-        'enforcement' => 'active',
-        'conditions' => ['ref_name' => ['include' => ['~DEFAULT_BRANCH', "refs/heads/$branch"], 'exclude' => []]],
-        'rules' => [['type' => 'deletion'], ['type' => 'non_fast_forward']],
-      ];
-      $id = NULL;
-      foreach ($this->github->json('GET', "/repos/$repository/rulesets?includes_parents=false&per_page=100") as $existing_ruleset) {
-        if (($existing_ruleset['name'] ?? NULL) === self::RULESET_NAME) {
-          $id = $existing_ruleset['id'];
-          break;
-        }
-      }
-      if ($id) {
-        $this->github->json('PUT', "/repos/$repository/rulesets/$id", $ruleset);
-        $done[] = 'ruleset updated';
-      }
-      else {
-        $this->github->json('POST', "/repos/$repository/rulesets", $ruleset);
-        $done[] = 'ruleset created';
-      }
-    }
-
     $this->logger->notice('Set up @repo on GitHub: @done.', ['@repo' => $repository, '@done' => implode(', ', $done)]);
     return $done;
+  }
+
+  /**
+   * Deletes the site's webhook from a repository.
+   *
+   * @return string[]
+   *   What was done.
+   */
+  public function unprovision(string $repository): array {
+    if (!$this->github->hasToken()) {
+      throw new GitHubException('No GitHub token is set, so the webhook was not removed. Delete it by hand in the repository settings.');
+    }
+    $url = $this->webhookUrl();
+    $done = [];
+    foreach ($this->github->json('GET', "/repos/$repository/hooks?per_page=100") as $hook) {
+      if (($hook['config']['url'] ?? NULL) === $url) {
+        $this->github->json('DELETE', "/repos/$repository/hooks/{$hook['id']}");
+        $done[] = 'webhook removed';
+      }
+    }
+    $this->logger->notice('Removed the site from @repo on GitHub: @done.', ['@repo' => $repository, '@done' => $done ? implode(', ', $done) : 'no webhook found']);
+    return $done ?: ['no webhook found'];
   }
 
   /**

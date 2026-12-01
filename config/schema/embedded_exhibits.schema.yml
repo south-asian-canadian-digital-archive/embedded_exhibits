@@ -11,9 +11,6 @@ embedded_exhibits.settings:
     webhook_base_url:
       type: string
       label: 'Public base URL for the webhook'
-    protect_branches:
-      type: boolean
-      label: 'Add a ruleset that blocks force pushes and deletion'
     max_size_mb:
       type: integer
       label: 'Largest build to accept, unpacked, in MB'
@@ -51,3 +48,12 @@ field.formatter.settings.embedded_exhibit_default:
     description_meta:
       type: boolean
       label: 'Add the page description as a meta tag'
+    share_meta:
+      type: boolean
+      label: 'Add link preview tags (Open Graph and Twitter card)'
+    share_image_field:
+      type: string
+      label: 'Field holding the preview image'
+    share_image_style:
+      type: string
+      label: 'Image style for the preview image'

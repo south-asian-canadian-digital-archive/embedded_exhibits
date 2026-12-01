@@ -61,6 +61,25 @@ class ExhibitUsage {
   }
 
   /**
+   * Whether any entity shows this repository, on any branch.
+   */
+  public function isRepositoryUsed(string $repository): bool {
+    foreach ($this->fields() as $entity_type => $names) {
+      foreach ($names as $name) {
+        $ids = $this->entityTypeManager->getStorage($entity_type)->getQuery()
+          ->accessCheck(FALSE)
+          ->condition("$name.repository", $repository)
+          ->range(0, 1)
+          ->execute();
+        if ($ids) {
+          return TRUE;
+        }
+      }
+    }
+    return FALSE;
+  }
+
+  /**
    * Every repository and branch in use, with the entities showing it.
    *
    * @return array<string, array{repository: string, branch: string, entities: \Drupal\Core\Entity\EntityInterface[]}>
